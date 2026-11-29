@@ -226,7 +226,7 @@ class FloatingControllerService : Service() {
         val angle = Math.atan2(deltaY.toDouble(), deltaX.toDouble())
 
         val clampedDistance = minOf(distance, MAX_STICK_RADIUS)
-        val newX = (clampedDistance * Math.cos(angle).toFloat()).toFloat()
+        val newX = (clampedDistance * Math.cos(angle).toFloat())
         val newY = (clampedDistance * Math.sin(angle).toFloat()).toFloat()
 
         knob.x = newX
