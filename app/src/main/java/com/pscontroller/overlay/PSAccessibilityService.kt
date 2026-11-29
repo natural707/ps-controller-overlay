@@ -196,7 +196,7 @@ class PSAccessibilityService : AccessibilityService() {
         }
 
         val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0, 50))
+            .addStroke(GestureDescription.StrokeDescription(path, 0L, 50L))
             .build()
 
         dispatchGesture(gesture, object : GestureResultCallback() {
@@ -234,7 +234,7 @@ class PSAccessibilityService : AccessibilityService() {
         }
 
         val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0, 50))
+            .addStroke(GestureDescription.StrokeDescription(path, 0L, 50L))
             .build()
 
         dispatchGesture(gesture, object : GestureResultCallback() {
@@ -265,7 +265,7 @@ class PSAccessibilityService : AccessibilityService() {
         }
 
         val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0, 50))
+            .addStroke(GestureDescription.StrokeDescription(path, 0L, 50L))
             .build()
 
         dispatchGesture(gesture, object : GestureResultCallback() {
