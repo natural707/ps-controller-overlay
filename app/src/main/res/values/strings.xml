@@ -25,6 +25,7 @@
     <string name="target_set">Alvo definido</string>
     <string name="target_not_set">Alvo não definido. No modo edição, segure e arraste o botão até o controle do jogo.</string>
     <string name="service_not_ready">Ative o serviço de acessibilidade primeiro</string>
+    <string name="overlay_permission_missing">Conceda a permissão de sobreposição primeiro</string>
 
     <string name="notif_channel_desc">Controle PlayStation flutuante</string>
     <string name="notif_text">Toque para abrir. Edite ou pare pelos atalhos.</string>

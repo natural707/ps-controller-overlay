@@ -156,6 +156,10 @@ TouchEngine
 - **`continueStroke` em vez de toques curtos.** Hold real (mira, freio, acelerar) exige
   um toque que não levanta; continuar o stroke é a única forma de manter e depois soltar
   sem cancelar os outros dedos.
+- **O stroke continuado começa no ponto final do anterior.** O framework exige que o
+  path de continuação comece exatamente onde o segmento anterior terminou. O `Pointer`
+  guarda `endX`/`endY` (último ponto despachado) e o novo path faz
+  `moveTo(endX,endY)` → `lineTo(posição atual)`. Sem isso o gesto é rejeitado/cancelado.
 - **IDs de ponteiro fixos por controle.** Permite holds simultâneos independentes e
   liberação correta de cada um.
 - **Estado em `SharedPreferences`, não em memória.** O serviço pode ser morto e
@@ -192,7 +196,8 @@ IDs de ponteiro (`TouchEngine`): 1–2 sticks, 11–14 D-Pad, 21–24 ações, 3
 - Jogos com anti-cheat podem bloquear injeção por acessibilidade.
 - Rotação de tela mantém posições absolutas — reajustar após girar.
 - `overlay_gamepad.xml` está sem uso.
-- Holds longos dependem do encadeamento `continueStroke`; validar em aparelho (§1).
+- Holds longos dependem do encadeamento `continueStroke`; a continuidade do path já é
+  garantida (`endX`/`endY`), falta validar em aparelho (§1).
 
 ---
 

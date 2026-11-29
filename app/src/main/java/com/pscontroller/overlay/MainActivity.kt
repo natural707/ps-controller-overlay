@@ -135,8 +135,9 @@ class MainActivity : AppCompatActivity() {
             if (hasAccessibility) "Acessibilidade: Ativado ✓" else getString(R.string.permission_accessibility)
 
         val canStart = hasOverlay && hasAccessibility
-        btnToggleOverlay.isEnabled = canStart
-        btnToggleOverlay.alpha = if (canStart) 1f else 0.5f
+        // Always allow stopping a running overlay, even if a permission was revoked.
+        btnToggleOverlay.isEnabled = canStart || active
+        btnToggleOverlay.alpha = if (canStart || active) 1f else 0.5f
         btnEditLayout.isEnabled = active
         btnEditLayout.alpha = if (active) 1f else 0.4f
 

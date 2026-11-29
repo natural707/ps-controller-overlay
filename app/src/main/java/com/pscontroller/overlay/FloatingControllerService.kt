@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
@@ -120,6 +121,7 @@ class FloatingControllerService : Service() {
         var crosshairParams: WindowManager.LayoutParams? = null
         var stickDownX = 0f
         var stickDownY = 0f
+        var active = false
     }
 
     override fun onCreate() {
@@ -136,10 +138,16 @@ class FloatingControllerService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_TOGGLE_EDIT -> {
-                if (!overlayShown) showOverlay()
+                if (!overlayShown && !showOverlay()) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
                 toggleEdit()
             }
-            else -> if (!overlayShown) showOverlay()
+            else -> if (!overlayShown && !showOverlay()) {
+                stopSelf()
+                return START_NOT_STICKY
+            }
         }
 
         setActive(true)
@@ -148,8 +156,13 @@ class FloatingControllerService : Service() {
 
     // ---------------------------------------------------------------- overlay build
 
-    private fun showOverlay() {
-        if (overlayShown) return
+    private fun showOverlay(): Boolean {
+        if (overlayShown) return true
+        if (!Settings.canDrawOverlays(this)) {
+            toast(getString(R.string.overlay_permission_missing))
+            setActive(false)
+            return false
+        }
         wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         screen = computeScreen()
         val w = screen.x
@@ -216,6 +229,7 @@ class FloatingControllerService : Service() {
         updateHandleAppearance()
 
         overlayShown = true
+        return true
     }
 
     private fun addControl(
@@ -395,6 +409,7 @@ class FloatingControllerService : Service() {
     // ---------------------------------------------------------------- play mode
 
     private fun startPlay(c: Control) {
+        c.active = false
         if (!hasValidTarget(c)) {
             toast(getString(R.string.target_not_set))
             return
@@ -404,6 +419,7 @@ class FloatingControllerService : Service() {
             toastNoService()
             return
         }
+        c.active = true
         if (c.isStick) {
             c.stickDownX = c.downRawX
             c.stickDownY = c.downRawY
@@ -416,7 +432,7 @@ class FloatingControllerService : Service() {
     }
 
     private fun movePlay(c: Control, rawX: Float, rawY: Float) {
-        if (!c.isStick) return
+        if (!c.active || !c.isStick) return
         val service = PSAccessibilityService.getInstance() ?: return
         val dx = rawX - c.stickDownX
         val dy = rawY - c.stickDownY
@@ -436,6 +452,8 @@ class FloatingControllerService : Service() {
         } else {
             c.view.isPressed = false
         }
+        if (!c.active) return
+        c.active = false
         PSAccessibilityService.getInstance()?.pointerUp(c.pointerId)
     }
 
@@ -524,7 +542,10 @@ class FloatingControllerService : Service() {
 
     private fun toggleEdit() {
         editMode = !editMode
-        for (c in controls) hideCrosshair(c)
+        for (c in controls) {
+            hideCrosshair(c)
+            c.active = false
+        }
         PSAccessibilityService.getInstance()?.releaseAll()
         updateHandleAppearance()
         toast(if (editMode) getString(R.string.edit_mode_on) else getString(R.string.edit_mode_off))

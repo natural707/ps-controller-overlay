@@ -22,6 +22,8 @@ class TouchEngine(private val service: AccessibilityService) {
         val id: Int,
         var x: Float,
         var y: Float,
+        var endX: Float = x,
+        var endY: Float = y,
         var stroke: GestureDescription.StrokeDescription? = null,
         var releasing: Boolean = false
     )
@@ -71,17 +73,35 @@ class TouchEngine(private val service: AccessibilityService) {
         dispatching = true
 
         val order = ArrayList<Pointer>(pointers.size)
+        val ends = ArrayList<FloatArray>(pointers.size)
         val builder = GestureDescription.Builder()
         for (p in pointers.values) {
-            val path = Path().apply { moveTo(p.x, p.y) }
             val willContinue = !p.releasing
-            val stroke = try {
-                p.stroke?.continueStroke(path, 0L, segmentMs, willContinue)
-            } catch (_: Exception) {
-                null
-            } ?: GestureDescription.StrokeDescription(path, 0L, segmentMs, willContinue)
-            builder.addStroke(stroke)
+            // A continued stroke MUST begin exactly where the previous segment ended,
+            // otherwise the framework rejects it. So start at endX/endY (last dispatched
+            // point) and line to the current position.
+            val previous = p.stroke
+            var stroke: GestureDescription.StrokeDescription? = null
+            if (previous != null) {
+                val path = Path().apply {
+                    moveTo(p.endX, p.endY)
+                    if (p.x != p.endX || p.y != p.endY) lineTo(p.x, p.y)
+                }
+                stroke = try {
+                    previous.continueStroke(path, 0L, segmentMs, willContinue)
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            val finalStroke = stroke ?: GestureDescription.StrokeDescription(
+                Path().apply { moveTo(p.x, p.y) },
+                0L,
+                segmentMs,
+                willContinue
+            )
+            builder.addStroke(finalStroke)
             order.add(p)
+            ends.add(floatArrayOf(p.x, p.y))
         }
 
         val gesture = builder.build()
@@ -98,6 +118,8 @@ class TouchEngine(private val service: AccessibilityService) {
                             } catch (_: Exception) {
                                 null
                             }
+                            p.endX = ends[i][0]
+                            p.endY = ends[i][1]
                         }
                     }
                     val iterator = pointers.entries.iterator()
