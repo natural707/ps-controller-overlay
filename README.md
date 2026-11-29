@@ -43,9 +43,14 @@ origin = https://github.com/natural707/ps-controller-overlay.git  (branch main)
 
 Cada `push` na `main` dispara `.github/workflows/build.yml`, que:
 
-1. sobe JDK 17 e o Android SDK (platform 34 / build-tools 34.0.0);
-2. roda `./gradlew assembleDebug`;
-3. publica o artefato `ps-controller-overlay-debug-apk` (30 dias).
+1. sobe JDK 17 (`actions/setup-java@v5`);
+2. usa o Android SDK já presente no runner `ubuntu-latest` e garante
+   `platforms;android-34` + `build-tools;34.0.0` via `sdkmanager`;
+3. roda `./gradlew assembleDebug --no-daemon`;
+4. publica o artefato `ps-controller-overlay-debug-apk` (30 dias).
+
+> Não reintroduza `android-actions/setup-android`: essa action quebrou o passo de
+> setup no runner atual (Node 24). O SDK do runner + `sdkmanager` resolve.
 
 Baixe o APK em **Actions → último run → Artifacts**. Também dá para rodar manualmente
 por **workflow_dispatch**.
