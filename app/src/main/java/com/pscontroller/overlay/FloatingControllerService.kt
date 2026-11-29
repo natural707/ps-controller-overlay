@@ -168,10 +168,10 @@ class FloatingControllerService : Service() {
         val w = screen.x
         val h = screen.y
 
-        val cell = dp(64)
-        val step = cell + dp(6)
-        val margin = dp(16)
-        val stickSize = dp(150)
+        val cell = dp(64f)
+        val step = cell + dp(6f)
+        val margin = dp(16f)
+        val stickSize = dp(150f)
 
         // Analog sticks
         val (lStick, lKnob) = buildStick()
@@ -187,7 +187,7 @@ class FloatingControllerService : Service() {
 
         // D-pad cross
         val dpadX = margin
-        val dpadY = maxOf(dp(24), h - stickSize - margin - (2 * step + cell))
+        val dpadY = maxOf(dp(24f), h - stickSize - margin - (2 * step + cell))
         attachTouch(addControl("dpad_up", buildButton(R.drawable.dpad_button_up), cell, cell,
             dpadX + step, dpadY, PTR_DPAD_UP, false, null))
         attachTouch(addControl("dpad_down", buildButton(R.drawable.dpad_button_down), cell, cell,
@@ -199,7 +199,7 @@ class FloatingControllerService : Service() {
 
         // Action cross
         val actX = w - margin - (2 * step + cell)
-        val actY = maxOf(dp(24), h - stickSize - margin - (2 * step + cell))
+        val actY = maxOf(dp(24f), h - stickSize - margin - (2 * step + cell))
         attachTouch(addControl("triangle", buildButton(R.drawable.action_button_triangle), cell, cell,
             actX + step, actY, PTR_TRIANGLE, false, null))
         attachTouch(addControl("cross", buildButton(R.drawable.action_button_cross), cell, cell,
@@ -210,22 +210,22 @@ class FloatingControllerService : Service() {
             actX + 2 * step, actY + step, PTR_CIRCLE, false, null))
 
         // Shoulders
-        val shW = dp(112)
-        val shH = dp(46)
-        val shY = dp(84)
+        val shW = dp(112f)
+        val shH = dp(46f)
+        val shY = dp(84f)
         attachTouch(addControl("l1", buildShoulder("L1", R.drawable.shoulder_button_l1), shW, shH,
-            dp(24), shY, PTR_L1, false, null))
+            dp(24f), shY, PTR_L1, false, null))
         attachTouch(addControl("r1", buildShoulder("R1", R.drawable.shoulder_button_r1), shW, shH,
-            w - shW - dp(24), shY, PTR_R1, false, null))
+            w - shW - dp(24f), shY, PTR_R1, false, null))
         attachTouch(addControl("l2", buildShoulder("L2", R.drawable.shoulder_button_l2), shW, shH,
-            dp(24), shY + shH + dp(8), PTR_L2, false, null))
+            dp(24f), shY + shH + dp(8f), PTR_L2, false, null))
         attachTouch(addControl("r2", buildShoulder("R2", R.drawable.shoulder_button_r2), shW, shH,
-            w - shW - dp(24), shY + shH + dp(8), PTR_R2, false, null))
+            w - shW - dp(24f), shY + shH + dp(8f), PTR_R2, false, null))
 
         // Drag / edit handle
         val handle = buildHandle()
         handleView = handle
-        attachHandle(addControl("handle", handle, dp(46), dp(46), w / 2 - dp(23), dp(24), -1, false, null))
+        attachHandle(addControl("handle", handle, dp(46f), dp(46f), w / 2 - dp(23f), dp(24f), -1, false, null))
         updateHandleAppearance()
 
         overlayShown = true
@@ -275,7 +275,7 @@ class FloatingControllerService : Service() {
             background = ContextCompat.getDrawable(this@FloatingControllerService, R.drawable.analog_stick_knob)
             isClickable = false
         }
-        container.addView(knob, FrameLayout.LayoutParams(dp(64), dp(64), Gravity.CENTER))
+        container.addView(knob, FrameLayout.LayoutParams(dp(64f), dp(64f), Gravity.CENTER))
         return container to knob
     }
 
@@ -333,7 +333,7 @@ class FloatingControllerService : Service() {
                 MotionEvent.ACTION_MOVE -> {
                     val dx = event.rawX - c.downRawX
                     val dy = event.rawY - c.downRawY
-                    if (hypot(dx, dy) > dp(8)) c.moved = true
+                    if (hypot(dx, dy) > dp(8f)) c.moved = true
                     when {
                         c.aiming -> moveCrosshair(c, event.rawX, event.rawY)
                         editMode -> if (c.moved) {
@@ -381,7 +381,7 @@ class FloatingControllerService : Service() {
                 MotionEvent.ACTION_MOVE -> {
                     val dx = event.rawX - c.downRawX
                     val dy = event.rawY - c.downRawY
-                    if (hypot(dx, dy) > dp(8)) {
+                    if (hypot(dx, dy) > dp(8f)) {
                         moved = true
                         handler.removeCallbacks(stop)
                         if (editMode) {
@@ -437,7 +437,7 @@ class FloatingControllerService : Service() {
         val dx = rawX - c.stickDownX
         val dy = rawY - c.stickDownY
         val distance = hypot(dx, dy)
-        val radius = dp(46).toFloat()
+        val radius = dp(46f).toFloat()
         val scale = if (distance > radius) radius / distance else 1f
         val nx = dx * scale
         val ny = dy * scale
@@ -470,8 +470,8 @@ class FloatingControllerService : Service() {
             isClickable = false
         }
         val params = WindowManager.LayoutParams(
-            dp(48),
-            dp(48),
+            dp(48f),
+            dp(48f),
             overlayType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                 or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
@@ -479,8 +479,8 @@ class FloatingControllerService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = c.params.x + c.widthPx / 2 - dp(24)
-            y = c.params.y + c.heightPx / 2 - dp(24)
+            x = c.params.x + c.widthPx / 2 - dp(24f)
+            y = c.params.y + c.heightPx / 2 - dp(24f)
         }
         c.crosshair = marker
         c.crosshairParams = params
@@ -493,15 +493,15 @@ class FloatingControllerService : Service() {
 
     private fun moveCrosshair(c: Control, rawX: Float, rawY: Float) {
         val params = c.crosshairParams ?: return
-        params.x = (rawX - dp(24)).toInt()
-        params.y = (rawY - dp(24)).toInt()
+        params.x = (rawX - dp(24f)).toInt()
+        params.y = (rawY - dp(24f)).toInt()
         c.crosshair?.let { wm?.updateViewLayout(it, params) }
     }
 
     private fun commitTarget(c: Control) {
         val params = c.crosshairParams ?: return
-        val tx = params.x + dp(24)
-        val ty = params.y + dp(24)
+        val tx = params.x + dp(24f)
+        val ty = params.y + dp(24f)
         if (tx < 0 || ty < 0 || tx > screen.x || ty > screen.y) {
             toast(getString(R.string.target_invalid))
             return
