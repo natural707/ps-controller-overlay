@@ -236,9 +236,9 @@ class FloatingControllerService : Service() {
         val stickX = newX / MAX_STICK_RADIUS
         val stickY = newY / MAX_STICK_RADIUS
         if (isLeft) {
-            PSAccessibilityService.sendLeftStick(stickX, stickY)
+            PSAccessibilityService.getInstance()?.sendLeftStick(stickX, stickY)
         } else {
-            PSAccessibilityService.sendRightStick(stickX, stickY)
+            PSAccessibilityService.getInstance()?.sendRightStick(stickX, stickY)
         }
     }
 
@@ -272,7 +272,7 @@ class FloatingControllerService : Service() {
     }
 
     private fun performTouch(buttonType: Int, buttonIndex: Int, isPressed: Boolean = true) {
-        PSAccessibilityService.sendButtonPress(buttonType, buttonIndex, isPressed)
+        PSAccessibilityService.getInstance()?.sendButtonPress(buttonType, buttonIndex, isPressed)
     }
 
     override fun onDestroy() {
@@ -281,10 +281,10 @@ class FloatingControllerService : Service() {
             windowManager?.removeView(gamepadView)
             gamepadView = null
         }
-        // Notify MainActivity
+        // Notify MainActivity via shared preference flag instead of instantiating Activity
         try {
-            val mainActivity = MainActivity()
-            mainActivity.setOverlayActive(false)
+            val prefs = getSharedPreferences("ps_overlay_prefs", Context.MODE_PRIVATE)
+            prefs.edit().putBoolean("overlay_active", false).apply()
         } catch (e: Exception) {
             // Ignore
         }

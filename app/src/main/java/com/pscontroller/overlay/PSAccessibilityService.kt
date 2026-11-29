@@ -2,11 +2,14 @@ package com.pscontroller.overlay
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.content.Context
 import android.graphics.Path
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import kotlin.math.abs
 
 class PSAccessibilityService : AccessibilityService() {
 
@@ -170,7 +173,7 @@ class PSAccessibilityService : AccessibilityService() {
 
     private fun simulateTapAtDirection(direction: String) {
         // Get screen dimensions
-        val display = windowManager?.defaultDisplay
+        val display = (getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay
         val size = android.graphics.Point()
         display?.getRealSize(size)
         val screenWidth = size.x
@@ -209,7 +212,7 @@ class PSAccessibilityService : AccessibilityService() {
 
     private fun simulateActionPress(buttonName: String) {
         // Action buttons - typically on right side
-        val display = windowManager?.defaultDisplay
+        val display = (getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay
         val size = android.graphics.Point()
         display?.getRealSize(size)
         val screenWidth = size.x
@@ -243,7 +246,7 @@ class PSAccessibilityService : AccessibilityService() {
 
     private fun simulateShoulderPress(buttonName: String) {
         // Shoulder buttons - top of screen
-        val display = windowManager?.defaultDisplay
+        val display = (getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay
         val size = android.graphics.Point()
         display?.getRealSize(size)
         val screenWidth = size.x
