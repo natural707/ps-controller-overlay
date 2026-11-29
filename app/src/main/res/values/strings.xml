@@ -1,11 +1,33 @@
 <resources>
     <string name="app_name">PS Controller Overlay</string>
     <string name="accessibility_service_name">PS Controller Overlay Service</string>
-    <string name="accessibility_service_desc">Provides on-screen PlayStation controller overlay</string>
+    <string name="accessibility_service_desc">Injeta os toques do controle flutuante nos apps por baixo do overlay</string>
     <string name="permission_overlay">Allow display over other apps</string>
     <string name="permission_accessibility">Enable accessibility service</string>
     <string name="btn_start_controller">Start Controller Overlay</string>
     <string name="btn_stop_controller">Stop Controller Overlay</string>
+    <string name="btn_edit_layout">Editar posições dos controles</string>
     <string name="overlay_active">Controller overlay is active</string>
     <string name="overlay_inactive">Controller overlay is inactive</string>
+
+    <string name="btn_l1">L1</string>
+    <string name="btn_r1">R1</string>
+    <string name="btn_l2">L2</string>
+    <string name="btn_r2">R2</string>
+    <string name="handle_desc">Toque para editar posições, segure para fechar</string>
+
+    <string name="edit_mode_on">Modo edição: arraste para mover, segure e arraste para definir o alvo</string>
+    <string name="edit_mode_off">Modo jogo: os toques serão injetados nos alvos</string>
+    <string name="edit_hint">Segure e arraste este botão até o controle do jogo para definir o alvo</string>
+    <string name="aim_hint">Arraste a mira até o controle do jogo e solte</string>
+    <string name="target_invalid">Ponto fora da tela</string>
+    <string name="target_blocked">Esse ponto está sobre um botão do overlay. Escolha uma área livre.</string>
+    <string name="target_set">Alvo definido</string>
+    <string name="target_not_set">Alvo não definido. No modo edição, segure e arraste o botão até o controle do jogo.</string>
+    <string name="service_not_ready">Ative o serviço de acessibilidade primeiro</string>
+
+    <string name="notif_channel_desc">Controle PlayStation flutuante</string>
+    <string name="notif_text">Toque para abrir. Edite ou pare pelos atalhos.</string>
+    <string name="notif_edit">Editar</string>
+    <string name="notif_stop">Parar</string>
 </resources>

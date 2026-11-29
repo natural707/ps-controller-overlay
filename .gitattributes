@@ -1,0 +1,11 @@
+# Normalize line endings; keep the Unix wrapper runnable on Linux CI.
+* text=auto
+gradlew text eol=lf
+*.bat text eol=crlf
+*.sh text eol=lf
+
+# Binaries
+*.jar binary
+*.png binary
+*.webp binary
+*.apk binary

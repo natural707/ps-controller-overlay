@@ -50,6 +50,15 @@
         android:text="@string/btn_start_controller"
         android:textSize="16sp"
         android:backgroundTint="#00AA00"
+        android:layout_marginBottom="12dp" />
+
+    <Button
+        android:id="@+id/btnEditLayout"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:text="@string/btn_edit_layout"
+        android:textSize="16sp"
+        android:backgroundTint="#AA6600"
         android:layout_marginBottom="24dp" />
 
     <TextView

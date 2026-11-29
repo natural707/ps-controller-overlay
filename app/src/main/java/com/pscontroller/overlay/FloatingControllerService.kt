@@ -3,62 +3,124 @@ package com.pscontroller.overlay
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Point
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
-import android.util.DisplayMetrics
+import android.os.Looper
+import android.util.TypedValue
 import android.view.Gravity
-import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
-import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import kotlin.math.hypot
 
+/**
+ * Floating PlayStation controller.
+ *
+ * Each control is its own small overlay window so the rest of the screen stays
+ * transparent to the app underneath (a full-screen window would swallow every touch).
+ *
+ * Every control has two independent points:
+ *   - button position  : where the finger presses (the gamepad layout, draggable)
+ *   - target position  : where the synthetic touch is injected (the game's own control)
+ *
+ * They are separate because an accessibility-injected touch lands on the topmost
+ * touchable window at that coordinate. If the target sat under its own button the
+ * overlay would eat its own gesture and loop. Edit mode therefore sets targets by
+ * long-pressing a button and dragging the crosshair onto the game's control; the
+ * crosshair is rejected if it lands on any overlay window.
+ */
 class FloatingControllerService : Service() {
 
-    private var windowManager: WindowManager? = null
-    private var gamepadView: View? = null
-    private var windowParams: WindowManager.LayoutParams? = null
+    companion object {
+        const val ACTION_TOGGLE_EDIT = "com.pscontroller.overlay.action.TOGGLE_EDIT"
+        const val ACTION_STOP = "com.pscontroller.overlay.action.STOP"
 
-    private var initialX = 0f
-    private var initialY = 0f
-    private var initialTouchX = 0f
-    private var initialTouchY = 0f
+        private const val CHANNEL_ID = "overlay_channel"
+        private const val NOTIF_ID = 1
+        private const val PREFS_LAYOUT = "ps_overlay_layout"
+        private const val PREFS_FLAGS = "ps_overlay_prefs"
 
-    private lateinit var btnDpadUp: Button
-    private lateinit var btnDpadDown: Button
-    private lateinit var btnDpadLeft: Button
-    private lateinit var btnDpadRight: Button
-    private lateinit var btnTriangle: Button
-    private lateinit var btnCircle: Button
-    private lateinit var btnCross: Button
-    private lateinit var btnSquare: Button
-    private lateinit var btnL1: Button
-    private lateinit var btnR1: Button
-    private lateinit var btnL2: Button
-    private lateinit var btnR2: Button
-    private lateinit var leftStickKnob: View
-    private lateinit var rightStickKnob: View
-    private lateinit var leftStickContainer: FrameLayout
-    private lateinit var rightStickContainer: FrameLayout
-    private lateinit var btnOverlayHandle: ImageView
+        private const val PTR_LSTICK = 1
+        private const val PTR_RSTICK = 2
+        private const val PTR_DPAD_UP = 11
+        private const val PTR_DPAD_DOWN = 12
+        private const val PTR_DPAD_LEFT = 13
+        private const val PTR_DPAD_RIGHT = 14
+        private const val PTR_TRIANGLE = 21
+        private const val PTR_CIRCLE = 22
+        private const val PTR_CROSS = 23
+        private const val PTR_SQUARE = 24
+        private const val PTR_L1 = 31
+        private const val PTR_R1 = 32
+        private const val PTR_L2 = 33
+        private const val PTR_R2 = 34
+    }
 
-    private var leftStickActive = false
-    private var rightStickActive = false
-    private var leftStickStartX = 0f
-    private var leftStickStartY = 0f
-    private var rightStickStartX = 0f
-    private var rightStickStartY = 0f
+    private var wm: WindowManager? = null
+    private val controls = ArrayList<Control>()
+    private val handler = Handler(Looper.getMainLooper())
 
-    private val MAX_STICK_RADIUS = 55f
+    private var overlayShown = false
+    private var editMode = false
+    private var handleView: ImageView? = null
+    private var warnedNoService = false
+    private lateinit var screen: Point
+
+    private inner class Control(
+        val key: String,
+        val view: View,
+        val widthPx: Int,
+        val heightPx: Int,
+        val pointerId: Int,
+        val isStick: Boolean,
+        val knob: View?,
+        defaultX: Int,
+        defaultY: Int
+    ) {
+        val params = WindowManager.LayoutParams(
+            widthPx,
+            heightPx,
+            overlayType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = prefs().getInt("${key}_x", defaultX)
+            y = prefs().getInt("${key}_y", defaultY)
+        }
+
+        var targetX = prefs().getInt("${key}_tx", Int.MIN_VALUE)
+        var targetY = prefs().getInt("${key}_ty", Int.MIN_VALUE)
+
+        var dragStartX = 0
+        var dragStartY = 0
+        var downRawX = 0f
+        var downRawY = 0f
+        var moved = false
+        var aiming = false
+        var crosshair: View? = null
+        var crosshairParams: WindowManager.LayoutParams? = null
+        var stickDownX = 0f
+        var stickDownY = 0f
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -66,228 +128,532 @@ class FloatingControllerService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val notification = createNotification()
-        startForeground(1, notification)
-        showGamepadOverlay()
+        startForeground(NOTIF_ID, buildNotification())
+
+        when (intent?.action) {
+            ACTION_STOP -> {
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_TOGGLE_EDIT -> {
+                if (!overlayShown) showOverlay()
+                toggleEdit()
+            }
+            else -> if (!overlayShown) showOverlay()
+        }
+
+        setActive(true)
         return START_STICKY
     }
+
+    // ---------------------------------------------------------------- overlay build
+
+    private fun showOverlay() {
+        if (overlayShown) return
+        wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        screen = computeScreen()
+        val w = screen.x
+        val h = screen.y
+
+        val cell = dp(64)
+        val step = cell + dp(6)
+        val margin = dp(16)
+        val stickSize = dp(150)
+
+        // Analog sticks
+        val (lStick, lKnob) = buildStick()
+        attachTouch(
+            addControl("lstick", lStick, stickSize, stickSize, margin, h - stickSize - margin,
+                PTR_LSTICK, true, lKnob)
+        )
+        val (rStick, rKnob) = buildStick()
+        attachTouch(
+            addControl("rstick", rStick, stickSize, stickSize, w - stickSize - margin, h - stickSize - margin,
+                PTR_RSTICK, true, rKnob)
+        )
+
+        // D-pad cross
+        val dpadX = margin
+        val dpadY = maxOf(dp(24), h - stickSize - margin - (2 * step + cell))
+        attachTouch(addControl("dpad_up", buildButton(R.drawable.dpad_button_up), cell, cell,
+            dpadX + step, dpadY, PTR_DPAD_UP, false, null))
+        attachTouch(addControl("dpad_down", buildButton(R.drawable.dpad_button_down), cell, cell,
+            dpadX + step, dpadY + 2 * step, PTR_DPAD_DOWN, false, null))
+        attachTouch(addControl("dpad_left", buildButton(R.drawable.dpad_button_left), cell, cell,
+            dpadX, dpadY + step, PTR_DPAD_LEFT, false, null))
+        attachTouch(addControl("dpad_right", buildButton(R.drawable.dpad_button_right), cell, cell,
+            dpadX + 2 * step, dpadY + step, PTR_DPAD_RIGHT, false, null))
+
+        // Action cross
+        val actX = w - margin - (2 * step + cell)
+        val actY = maxOf(dp(24), h - stickSize - margin - (2 * step + cell))
+        attachTouch(addControl("triangle", buildButton(R.drawable.action_button_triangle), cell, cell,
+            actX + step, actY, PTR_TRIANGLE, false, null))
+        attachTouch(addControl("cross", buildButton(R.drawable.action_button_cross), cell, cell,
+            actX + step, actY + 2 * step, PTR_CROSS, false, null))
+        attachTouch(addControl("square", buildButton(R.drawable.action_button_square), cell, cell,
+            actX, actY + step, PTR_SQUARE, false, null))
+        attachTouch(addControl("circle", buildButton(R.drawable.action_button_circle), cell, cell,
+            actX + 2 * step, actY + step, PTR_CIRCLE, false, null))
+
+        // Shoulders
+        val shW = dp(112)
+        val shH = dp(46)
+        val shY = dp(84)
+        attachTouch(addControl("l1", buildShoulder("L1", R.drawable.shoulder_button_l1), shW, shH,
+            dp(24), shY, PTR_L1, false, null))
+        attachTouch(addControl("r1", buildShoulder("R1", R.drawable.shoulder_button_r1), shW, shH,
+            w - shW - dp(24), shY, PTR_R1, false, null))
+        attachTouch(addControl("l2", buildShoulder("L2", R.drawable.shoulder_button_l2), shW, shH,
+            dp(24), shY + shH + dp(8), PTR_L2, false, null))
+        attachTouch(addControl("r2", buildShoulder("R2", R.drawable.shoulder_button_r2), shW, shH,
+            w - shW - dp(24), shY + shH + dp(8), PTR_R2, false, null))
+
+        // Drag / edit handle
+        val handle = buildHandle()
+        handleView = handle
+        attachHandle(addControl("handle", handle, dp(46), dp(46), w / 2 - dp(23), dp(24), -1, false, null))
+        updateHandleAppearance()
+
+        overlayShown = true
+    }
+
+    private fun addControl(
+        key: String,
+        view: View,
+        widthPx: Int,
+        heightPx: Int,
+        defaultX: Int,
+        defaultY: Int,
+        pointerId: Int,
+        isStick: Boolean,
+        knob: View?
+    ): Control {
+        val control = Control(key, view, widthPx, heightPx, pointerId, isStick, knob, defaultX, defaultY)
+        try {
+            wm?.addView(view, control.params)
+        } catch (e: Exception) {
+            toast("Não foi possível desenhar $key")
+        }
+        controls.add(control)
+        return control
+    }
+
+    private fun buildButton(res: Int): View = View(this).apply {
+        background = ContextCompat.getDrawable(this@FloatingControllerService, res)
+    }
+
+    private fun buildStick(): Pair<FrameLayout, View> {
+        val container = FrameLayout(this)
+        val base = ImageView(this).apply {
+            setImageResource(R.drawable.analog_stick_base)
+            scaleType = ImageView.ScaleType.FIT_XY
+            isClickable = false
+        }
+        container.addView(
+            base,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        val knob = View(this).apply {
+            background = ContextCompat.getDrawable(this@FloatingControllerService, R.drawable.analog_stick_knob)
+            isClickable = false
+        }
+        container.addView(knob, FrameLayout.LayoutParams(dp(64), dp(64), Gravity.CENTER))
+        return container to knob
+    }
+
+    private fun buildShoulder(label: String, res: Int): View {
+        val container = FrameLayout(this)
+        container.background = ContextCompat.getDrawable(this, res)
+        val text = TextView(this).apply {
+            text = label
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            gravity = Gravity.CENTER
+            isClickable = false
+        }
+        container.addView(
+            text,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        return container
+    }
+
+    private fun buildHandle(): ImageView {
+        val handle = ImageView(this)
+        handle.setImageResource(R.drawable.ic_drag_handle)
+        handle.background = ContextCompat.getDrawable(this, R.drawable.handle_background)
+        handle.scaleType = ImageView.ScaleType.CENTER
+        handle.contentDescription = getString(R.string.handle_desc)
+        return handle
+    }
+
+    // ---------------------------------------------------------------- touch logic
+
+    private fun attachTouch(c: Control) {
+        val longPress = Runnable {
+            if (!editMode) return@Runnable
+            c.aiming = true
+            showCrosshair(c)
+            toast(getString(R.string.aim_hint))
+        }
+
+        c.view.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    c.moved = false
+                    c.aiming = false
+                    c.dragStartX = c.params.x
+                    c.dragStartY = c.params.y
+                    c.downRawX = event.rawX
+                    c.downRawY = event.rawY
+                    if (editMode) handler.postDelayed(longPress, 400L) else startPlay(c)
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - c.downRawX
+                    val dy = event.rawY - c.downRawY
+                    if (hypot(dx, dy) > dp(8)) c.moved = true
+                    when {
+                        c.aiming -> moveCrosshair(c, event.rawX, event.rawY)
+                        editMode -> if (c.moved) {
+                            handler.removeCallbacks(longPress)
+                            c.params.x = (c.dragStartX + dx).toInt()
+                            c.params.y = (c.dragStartY + dy).toInt()
+                            wm?.updateViewLayout(c.view, c.params)
+                        }
+                        else -> movePlay(c, event.rawX, event.rawY)
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    handler.removeCallbacks(longPress)
+                    when {
+                        c.aiming -> {
+                            if (event.actionMasked == MotionEvent.ACTION_UP) commitTarget(c)
+                            hideCrosshair(c)
+                        }
+                        editMode -> if (c.moved) savePosition(c) else toast(getString(R.string.edit_hint))
+                        else -> stopPlay(c)
+                    }
+                    true
+                }
+                else -> true
+            }
+        }
+    }
+
+    private fun attachHandle(c: Control) {
+        val stop = Runnable { stopSelf() }
+        var moved = false
+
+        c.view.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    moved = false
+                    c.dragStartX = c.params.x
+                    c.dragStartY = c.params.y
+                    c.downRawX = event.rawX
+                    c.downRawY = event.rawY
+                    handler.postDelayed(stop, 700L)
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - c.downRawX
+                    val dy = event.rawY - c.downRawY
+                    if (hypot(dx, dy) > dp(8)) {
+                        moved = true
+                        handler.removeCallbacks(stop)
+                        if (editMode) {
+                            c.params.x = (c.dragStartX + dx).toInt()
+                            c.params.y = (c.dragStartY + dy).toInt()
+                            wm?.updateViewLayout(c.view, c.params)
+                        }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    handler.removeCallbacks(stop)
+                    if (moved) savePosition(c) else toggleEdit()
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    handler.removeCallbacks(stop)
+                    true
+                }
+                else -> true
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- play mode
+
+    private fun startPlay(c: Control) {
+        if (!hasValidTarget(c)) {
+            toast(getString(R.string.target_not_set))
+            return
+        }
+        val service = PSAccessibilityService.getInstance()
+        if (service == null) {
+            toastNoService()
+            return
+        }
+        if (c.isStick) {
+            c.stickDownX = c.downRawX
+            c.stickDownY = c.downRawY
+            c.knob?.translationX = 0f
+            c.knob?.translationY = 0f
+        } else {
+            c.view.isPressed = true
+        }
+        service.pointerDown(c.pointerId, c.targetX.toFloat(), c.targetY.toFloat())
+    }
+
+    private fun movePlay(c: Control, rawX: Float, rawY: Float) {
+        if (!c.isStick) return
+        val service = PSAccessibilityService.getInstance() ?: return
+        val dx = rawX - c.stickDownX
+        val dy = rawY - c.stickDownY
+        val distance = hypot(dx, dy)
+        val radius = dp(46).toFloat()
+        val scale = if (distance > radius) radius / distance else 1f
+        val nx = dx * scale
+        val ny = dy * scale
+        c.knob?.translationX = nx
+        c.knob?.translationY = ny
+        service.pointerMove(c.pointerId, c.targetX + nx, c.targetY + ny)
+    }
+
+    private fun stopPlay(c: Control) {
+        if (c.isStick) {
+            c.knob?.animate()?.translationX(0f)?.translationY(0f)?.setDuration(120)?.start()
+        } else {
+            c.view.isPressed = false
+        }
+        PSAccessibilityService.getInstance()?.pointerUp(c.pointerId)
+    }
+
+    private fun hasValidTarget(c: Control): Boolean {
+        if (c.targetX == Int.MIN_VALUE || c.targetY == Int.MIN_VALUE) return false
+        return !targetBlocked(c.targetX, c.targetY)
+    }
+
+    // ---------------------------------------------------------------- edit mode
+
+    private fun showCrosshair(c: Control) {
+        val marker = ImageView(this).apply {
+            setImageResource(R.drawable.target_crosshair)
+            isClickable = false
+        }
+        val params = WindowManager.LayoutParams(
+            dp(48),
+            dp(48),
+            overlayType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = c.params.x + c.widthPx / 2 - dp(24)
+            y = c.params.y + c.heightPx / 2 - dp(24)
+        }
+        c.crosshair = marker
+        c.crosshairParams = params
+        try {
+            wm?.addView(marker, params)
+        } catch (_: Exception) {
+            // window manager busy
+        }
+    }
+
+    private fun moveCrosshair(c: Control, rawX: Float, rawY: Float) {
+        val params = c.crosshairParams ?: return
+        params.x = (rawX - dp(24)).toInt()
+        params.y = (rawY - dp(24)).toInt()
+        c.crosshair?.let { wm?.updateViewLayout(it, params) }
+    }
+
+    private fun commitTarget(c: Control) {
+        val params = c.crosshairParams ?: return
+        val tx = params.x + dp(24)
+        val ty = params.y + dp(24)
+        if (tx < 0 || ty < 0 || tx > screen.x || ty > screen.y) {
+            toast(getString(R.string.target_invalid))
+            return
+        }
+        if (targetBlocked(tx, ty)) {
+            toast(getString(R.string.target_blocked))
+            return
+        }
+        c.targetX = tx
+        c.targetY = ty
+        prefs().edit().putInt("${c.key}_tx", tx).putInt("${c.key}_ty", ty).apply()
+        toast(getString(R.string.target_set))
+    }
+
+    private fun hideCrosshair(c: Control) {
+        c.crosshair?.let {
+            try {
+                wm?.removeView(it)
+            } catch (_: Exception) {
+                // already gone
+            }
+        }
+        c.crosshair = null
+        c.crosshairParams = null
+        c.aiming = false
+    }
+
+    private fun targetBlocked(tx: Int, ty: Int): Boolean {
+        for (c in controls) {
+            val left = c.params.x
+            val top = c.params.y
+            if (tx >= left && tx <= left + c.widthPx && ty >= top && ty <= top + c.heightPx) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun toggleEdit() {
+        editMode = !editMode
+        for (c in controls) hideCrosshair(c)
+        PSAccessibilityService.getInstance()?.releaseAll()
+        updateHandleAppearance()
+        toast(if (editMode) getString(R.string.edit_mode_on) else getString(R.string.edit_mode_off))
+    }
+
+    private fun updateHandleAppearance() {
+        handleView?.backgroundTintList = ColorStateList.valueOf(
+            if (editMode) Color.parseColor("#FFB300") else Color.parseColor("#33FFFFFF")
+        )
+        handleView?.alpha = if (editMode) 1f else 0.8f
+    }
+
+    // ---------------------------------------------------------------- persistence
+
+    private fun prefs() = getSharedPreferences(PREFS_LAYOUT, Context.MODE_PRIVATE)
+
+    private fun savePosition(c: Control) {
+        prefs().edit()
+            .putInt("${c.key}_x", c.params.x)
+            .putInt("${c.key}_y", c.params.y)
+            .apply()
+    }
+
+    private fun setActive(active: Boolean) {
+        getSharedPreferences(PREFS_FLAGS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("overlay_active", active)
+            .apply()
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private fun computeScreen(): Point {
+        val manager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bounds = manager.currentWindowMetrics.bounds
+            Point(bounds.width(), bounds.height())
+        } else {
+            val point = Point()
+            @Suppress("DEPRECATION")
+            manager.defaultDisplay.getRealSize(point)
+            point
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun overlayType(): Int =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else {
+            WindowManager.LayoutParams.TYPE_PHONE
+        }
+
+    private fun dp(value: Float): Int =
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, resources.displayMetrics).toInt()
+
+    private fun toast(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun toastNoService() {
+        if (warnedNoService) return
+        warnedNoService = true
+        toast(getString(R.string.service_not_ready))
+    }
+
+    // ---------------------------------------------------------------- notification
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
-                "overlay_channel",
-                "PS Controller Overlay",
+                CHANNEL_ID,
+                getString(R.string.app_name),
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Serviço de overlay do controle PlayStation"
+                description = getString(R.string.notif_channel_desc)
             }
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             manager.createNotificationChannel(channel)
         }
     }
 
-    private fun createNotification(): Notification {
-        return NotificationCompat.Builder(this, "overlay_channel")
-            .setContentTitle("PS Controller Overlay")
-            .setContentText("Toque para abrir configurações")
+    private fun buildNotification(): Notification {
+        val editPending = PendingIntent.getService(
+            this, 1,
+            Intent(this, FloatingControllerService::class.java).setAction(ACTION_TOGGLE_EDIT),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val stopPending = PendingIntent.getService(
+            this, 2,
+            Intent(this, FloatingControllerService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val openPending = PendingIntent.getActivity(
+            this, 3,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle(getString(R.string.app_name))
+            .setContentText(getString(R.string.notif_text))
             .setSmallIcon(android.R.drawable.ic_media_play)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setContentIntent(openPending)
             .setOngoing(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .addAction(android.R.drawable.ic_menu_edit, getString(R.string.notif_edit), editPending)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, getString(R.string.notif_stop), stopPending)
             .build()
     }
 
-    private fun showGamepadOverlay() {
-        windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-
-        val inflater = LayoutInflater.from(this)
-        gamepadView = inflater.inflate(R.layout.overlay_gamepad, null)
-
-        windowParams = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.MATCH_PARENT,
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            } else {
-                WindowManager.LayoutParams.TYPE_PHONE
-            },
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
-                or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = 0
-            y = 0
-        }
-
-        initGamepadViews()
-        setupGamepadListeners()
-        setupDragHandle()
-
-        windowManager?.addView(gamepadView, windowParams)
-    }
-
-    private fun initGamepadViews() {
-        gamepadView?.let { view ->
-            btnDpadUp = view.findViewById(R.id.btnDpadUp)
-            btnDpadDown = view.findViewById(R.id.btnDpadDown)
-            btnDpadLeft = view.findViewById(R.id.btnDpadLeft)
-            btnDpadRight = view.findViewById(R.id.btnDpadRight)
-            btnTriangle = view.findViewById(R.id.btnTriangle)
-            btnCircle = view.findViewById(R.id.btnCircle)
-            btnCross = view.findViewById(R.id.btnCross)
-            btnSquare = view.findViewById(R.id.btnSquare)
-            btnL1 = view.findViewById(R.id.btnL1)
-            btnR1 = view.findViewById(R.id.btnR1)
-            btnL2 = view.findViewById(R.id.btnL2)
-            btnR2 = view.findViewById(R.id.btnR2)
-            leftStickKnob = view.findViewById(R.id.leftStickKnob)
-            rightStickKnob = view.findViewById(R.id.rightStickKnob)
-            leftStickContainer = view.findViewById(R.id.leftStickContainer)
-            rightStickContainer = view.findViewById(R.id.rightStickContainer)
-            btnOverlayHandle = view.findViewById(R.id.btnOverlayHandle)
-        }
-    }
-
-    private fun setupGamepadListeners() {
-        // D-Pad
-        setButtonTouchListener(btnDpadUp) { performTouch(0, 0) } // Up
-        setButtonTouchListener(btnDpadDown) { performTouch(0, 1) } // Down
-        setButtonTouchListener(btnDpadLeft) { performTouch(0, 2) } // Left
-        setButtonTouchListener(btnDpadRight) { performTouch(0, 3) } // Right
-
-        // Action Buttons
-        setButtonTouchListener(btnTriangle) { performTouch(1, 0) } // Triangle
-        setButtonTouchListener(btnCircle) { performTouch(1, 1) } // Circle
-        setButtonTouchListener(btnCross) { performTouch(1, 2) } // Cross
-        setButtonTouchListener(btnSquare) { performTouch(1, 3) } // Square
-
-        // Shoulder Buttons
-        setButtonTouchListener(btnL1) { performTouch(2, 0) } // L1
-        setButtonTouchListener(btnR1) { performTouch(2, 1) } // R1
-        setButtonTouchListener(btnL2) { performTouch(2, 2) } // L2
-        setButtonTouchListener(btnR2) { performTouch(2, 3) } // R2
-
-        // Analog Sticks
-        setupAnalogStick(leftStickContainer, leftStickKnob, true)
-        setupAnalogStick(rightStickContainer, rightStickKnob, false)
-    }
-
-    private fun setButtonTouchListener(button: Button, action: (Boolean) -> Unit) {
-        button.setOnTouchListener { _, event ->
-            when (event.action) {
-                MotionEvent.ACTION_DOWN -> action(true)
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> action(false)
-            }
-            true
-        }
-    }
-
-    private fun setupAnalogStick(container: FrameLayout, knob: View, isLeft: Boolean) {
-        container.setOnTouchListener { _, event ->
-            when (event.action) {
-                MotionEvent.ACTION_DOWN -> {
-                    if (isLeft) {
-                        leftStickActive = true
-                        leftStickStartX = event.rawX
-                        leftStickStartY = event.rawY
-                    } else {
-                        rightStickActive = true
-                        rightStickStartX = event.rawX
-                        rightStickStartY = event.rawY
-                    }
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    if (isLeft && leftStickActive) {
-                        updateStickPosition(knob, event.rawX - leftStickStartX, event.rawY - leftStickStartY, true)
-                    } else if (!isLeft && rightStickActive) {
-                        updateStickPosition(knob, event.rawX - rightStickStartX, event.rawY - rightStickStartY, false)
-                    }
-                    true
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    if (isLeft) {
-                        leftStickActive = false
-                        resetStickPosition(knob, true)
-                    } else {
-                        rightStickActive = false
-                        resetStickPosition(knob, false)
-                    }
-                    true
-                }
-            }
-        }
-    }
-
-    private fun updateStickPosition(knob: View, deltaX: Float, deltaY: Float, isLeft: Boolean) {
-        val distance = Math.hypot(deltaX.toDouble(), deltaY.toDouble()).toFloat()
-        val angle = Math.atan2(deltaY.toDouble(), deltaX.toDouble())
-
-        val clampedDistance = minOf(distance, MAX_STICK_RADIUS)
-        val newX = (clampedDistance * Math.cos(angle).toFloat())
-        val newY = (clampedDistance * Math.sin(angle).toFloat()).toFloat()
-
-        knob.x = newX
-        knob.y = newY
-
-        // Send analog stick data via accessibility
-        val stickX = newX / MAX_STICK_RADIUS
-        val stickY = newY / MAX_STICK_RADIUS
-        if (isLeft) {
-            PSAccessibilityService.getInstance()?.sendLeftStick(stickX, stickY)
-        } else {
-            PSAccessibilityService.getInstance()?.sendRightStick(stickX, stickY)
-        }
-    }
-
-    private fun resetStickPosition(knob: View, isLeft: Boolean) {
-        knob.animate().x(0f).y(0f).setDuration(100).start()
-        if (isLeft) {
-            PSAccessibilityService.sendLeftStick(0f, 0f)
-        } else {
-            PSAccessibilityService.sendRightStick(0f, 0f)
-        }
-    }
-
-    private fun setupDragHandle() {
-        btnOverlayHandle.setOnTouchListener { _, event ->
-            when (event.action) {
-                MotionEvent.ACTION_DOWN -> {
-                    initialX = windowParams?.x?.toFloat() ?: 0f
-                    initialY = windowParams?.y?.toFloat() ?: 0f
-                    initialTouchX = event.rawX
-                    initialTouchY = event.rawY
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    windowParams?.x = (initialX + (event.rawX - initialTouchX)).toInt()
-                    windowParams?.y = (initialY + (event.rawY - initialTouchY)).toInt()
-                    windowManager?.updateViewLayout(gamepadView!!, windowParams!!)
-                    true
-                }
-            }
-        }
-    }
-
-    private fun performTouch(buttonType: Int, buttonIndex: Int, isPressed: Boolean = true) {
-        PSAccessibilityService.getInstance()?.sendButtonPress(buttonType, buttonIndex, isPressed)
-    }
+    // ---------------------------------------------------------------- lifecycle
 
     override fun onDestroy() {
+        PSAccessibilityService.getInstance()?.releaseAll()
+        handler.removeCallbacksAndMessages(null)
+        for (c in controls) {
+            hideCrosshair(c)
+            try {
+                wm?.removeView(c.view)
+            } catch (_: Exception) {
+                // already detached
+            }
+        }
+        controls.clear()
+        overlayShown = false
+        editMode = false
+        setActive(false)
         super.onDestroy()
-        if (gamepadView != null && windowManager != null) {
-            windowManager?.removeView(gamepadView)
-            gamepadView = null
-        }
-        // Notify MainActivity via shared preference flag instead of instantiating Activity
-        try {
-            val prefs = getSharedPreferences("ps_overlay_prefs", Context.MODE_PRIVATE)
-            prefs.edit().putBoolean("overlay_active", false).apply()
-        } catch (e: Exception) {
-            // Ignore
-        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
