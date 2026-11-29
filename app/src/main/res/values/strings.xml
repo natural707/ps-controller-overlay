@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">PS Controller Overlay</string>
+    <string name="accessibility_service_name">PS Controller Overlay Service</string>
+    <string name="accessibility_service_desc">Provides on-screen PlayStation controller overlay</string>
+    <string name="permission_overlay">Allow display over other apps</string>
+    <string name="permission_accessibility">Enable accessibility service</string>
+    <string name="btn_start_controller">Start Controller Overlay</string>
+    <string name="btn_stop_controller">Stop Controller Overlay</string>
+    <string name="overlay_active">Controller overlay is active</string>
+    <string name="overlay_inactive">Controller overlay is inactive</string>
+</resources>

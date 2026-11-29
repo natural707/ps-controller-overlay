@@ -1,0 +1,238 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#00000000"
+    android:clipChildren="false"
+    android:clipToPadding="false">
+
+    <!-- Left Analog Stick Area -->
+    <FrameLayout
+        android:id="@+id/leftStickContainer"
+        android:layout_width="180dp"
+        android:layout_height="180dp"
+        android:layout_gravity="bottom|start"
+        android:layout_marginStart="24dp"
+        android:layout_marginBottom="60dp">
+
+        <ImageView
+            android:layout_width="180dp"
+            android:layout_height="180dp"
+            android:src="@drawable/analog_stick_base"
+            android:alpha="0.85" />
+
+        <View
+            android:id="@+id/leftStickKnob"
+            android:layout_width="70dp"
+            android:layout_height="70dp"
+            android:layout_gravity="center"
+            android:background="@drawable/analog_stick_knob"
+            android:alpha="0.9" />
+    </FrameLayout>
+
+    <!-- D-Pad -->
+    <LinearLayout
+        android:id="@+id/dpadContainer"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|start"
+        android:layout_marginStart="24dp"
+        android:layout_marginBottom="260dp"
+        android:orientation="vertical">
+
+        <!-- D-Pad Up -->
+        <Button
+            android:id="@+id/btnDpadUp"
+            android:layout_width="70dp"
+            android:layout_height="70dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginBottom="-4dp"
+            android:background="@drawable/dpad_button_up"
+            android:text="" />
+
+        <!-- D-Pad Left/Right Row -->
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginBottom="-4dp">
+
+            <Button
+                android:id="@+id/btnDpadLeft"
+                android:layout_width="70dp"
+                android:layout_height="70dp"
+                android:layout_marginEnd="-4dp"
+                android:background="@drawable/dpad_button_left"
+                android:text="" />
+
+            <Button
+                android:id="@+id/btnDpadRight"
+                android:layout_width="70dp"
+                android:layout_height="70dp"
+                android:layout_marginStart="-4dp"
+                android:background="@drawable/dpad_button_right"
+                android:text="" />
+        </LinearLayout>
+
+        <!-- D-Pad Down -->
+        <Button
+            android:id="@+id/btnDpadDown"
+            android:layout_width="70dp"
+            android:layout_height="70dp"
+            android:layout_gravity="center_horizontal"
+            android:background="@drawable/dpad_button_down"
+            android:text="" />
+    </LinearLayout>
+
+    <!-- Right Action Buttons (Cross, Circle, Square, Triangle) -->
+    <FrameLayout
+        android:id="@+id/actionButtonsContainer"
+        android:layout_width="200dp"
+        android:layout_height="200dp"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="24dp"
+        android:layout_marginBottom="60dp">
+
+        <!-- Triangle (Top) -->
+        <Button
+            android:id="@+id/btnTriangle"
+            android:layout_width="70dp"
+            android:layout_height="70dp"
+            android:layout_gravity="center_horizontal|top"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/action_button_triangle"
+            android:text="" />
+
+        <!-- Square (Left) -->
+        <Button
+            android:id="@+id/btnSquare"
+            android:layout_width="70dp"
+            android:layout_height="70dp"
+            android:layout_gravity="start|center_vertical"
+            android:layout_marginStart="10dp"
+            android:background="@drawable/action_button_square"
+            android:text="" />
+
+        <!-- Circle (Right) -->
+        <Button
+            android:id="@+id/btnCircle"
+            android:layout_width="70dp"
+            android:layout_height="70dp"
+            android:layout_gravity="end|center_vertical"
+            android:layout_marginEnd="10dp"
+            android:background="@drawable/action_button_circle"
+            android:text="" />
+
+        <!-- Cross (Bottom) -->
+        <Button
+            android:id="@+id/btnCross"
+            android:layout_width="70dp"
+            android:layout_height="70dp"
+            android:layout_gravity="center_horizontal|bottom"
+            android:layout_marginBottom="10dp"
+            android:background="@drawable/action_button_cross"
+            android:text="" />
+    </FrameLayout>
+
+    <!-- Right Analog Stick Area -->
+    <FrameLayout
+        android:id="@+id/rightStickContainer"
+        android:layout_width="180dp"
+        android:layout_height="180dp"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="24dp"
+        android:layout_marginBottom="260dp">
+
+        <ImageView
+            android:layout_width="180dp"
+            android:layout_height="180dp"
+            android:src="@drawable/analog_stick_base"
+            android:alpha="0.85" />
+
+        <View
+            android:id="@+id/rightStickKnob"
+            android:layout_width="70dp"
+            android:layout_height="70dp"
+            android:layout_gravity="center"
+            android:background="@drawable/analog_stick_knob"
+            android:alpha="0.9" />
+    </FrameLayout>
+
+    <!-- Shoulder Buttons Row -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top"
+        android:layout_marginTop="60dp"
+        android:orientation="horizontal"
+        android:gravity="center_horizontal"
+        android:weightSum="2">
+
+        <!-- L1 -->
+        <Button
+            android:id="@+id/btnL1"
+            android:layout_width="0dp"
+            android:layout_height="50dp"
+            android:layout_weight="1"
+            android:layout_marginStart="24dp"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/shoulder_button_l1"
+            android:text="" />
+
+        <!-- R1 -->
+        <Button
+            android:id="@+id/btnR1"
+            android:layout_width="0dp"
+            android:layout_height="50dp"
+            android:layout_weight="1"
+            android:layout_marginStart="8dp"
+            android:layout_marginEnd="24dp"
+            android:background="@drawable/shoulder_button_r1"
+            android:text="" />
+    </LinearLayout>
+
+    <!-- Trigger Buttons Row -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top"
+        android:layout_marginTop="120dp"
+        android:orientation="horizontal"
+        android:gravity="center_horizontal"
+        android:weightSum="2">
+
+        <!-- L2 -->
+        <Button
+            android:id="@+id/btnL2"
+            android:layout_width="0dp"
+            android:layout_height="50dp"
+            android:layout_weight="1"
+            android:layout_marginStart="24dp"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/shoulder_button_l2"
+            android:text="" />
+
+        <!-- R2 -->
+        <Button
+            android:id="@+id/btnR2"
+            android:layout_width="0dp"
+            android:layout_height="50dp"
+            android:layout_weight="1"
+            android:layout_marginStart="8dp"
+            android:layout_marginEnd="24dp"
+            android:background="@drawable/shoulder_button_r2"
+            android:text="" />
+    </LinearLayout>
+
+    <!-- Control handle / settings button -->
+    <ImageView
+        android:id="@+id/btnOverlayHandle"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_gravity="top|center_horizontal"
+        android:layout_marginTop="16dp"
+        android:src="@drawable/ic_drag_handle"
+        android:alpha="0.6"
+        android:contentDescription="Drag to move overlay" />
+
+</FrameLayout>
